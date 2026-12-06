@@ -471,6 +471,63 @@
         });
     }
 
+
+    // Only @media blocks with range syntax need a copy; keep their @layer/@supports wrappers
+    function rangeMediaSubset(css) {
+        const out = [];
+        function skipStr(i) {
+            const q = css[i];
+            for (i++; i < css.length; i++) {
+                if (css[i] === "\\") i++;
+                else if (css[i] === q) return i + 1;
+            }
+            return i;
+        }
+        function matchBrace(open) {
+            let depth = 1, i = open + 1;
+            while (i < css.length && depth > 0) {
+                const ch = css[i];
+                if (ch === '"' || ch === "'") { i = skipStr(i); continue; }
+                if (ch === "/" && css[i + 1] === "*") { const c = css.indexOf("*/", i + 2); i = c < 0 ? css.length : c + 2; continue; }
+                if (ch === "{") depth++;
+                else if (ch === "}") depth--;
+                i++;
+            }
+            return i;
+        }
+        function walk(start, end, sink) {
+            let i = start;
+            while (i < end) {
+                while (i < end && /\s/.test(css[i])) i++;
+                if (i >= end) break;
+                if (css[i] === "/" && css[i + 1] === "*") { const c = css.indexOf("*/", i + 2); i = c < 0 ? end : c + 2; continue; }
+                let j = i, paren = 0;
+                while (j < end) {
+                    const ch = css[j];
+                    if (ch === '"' || ch === "'") { j = skipStr(j); continue; }
+                    if (ch === "(") paren++;
+                    else if (ch === ")") paren--;
+                    else if (paren <= 0 && (ch === "{" || ch === ";")) break;
+                    j++;
+                }
+                if (j >= end) break;
+                if (css[j] === ";") { i = j + 1; continue; }
+                const close = matchBrace(j);
+                const prelude = css.slice(i, j).trim();
+                if (/^@media\b/i.test(prelude) && /[<>]=?/.test(prelude)) {
+                    sink.push(css.slice(i, close));
+                } else if (/^@(layer|supports|media|container|document)\b/i.test(prelude)) {
+                    const nested = [];
+                    walk(j + 1, close - 1, nested);
+                    if (nested.length) sink.push(prelude + "{" + nested.join("") + "}");
+                }
+                i = close;
+            }
+        }
+        walk(0, css.length, out);
+        return out.join("\n");
+    }
+
     function hashString(input) {
         let h = 0;
         for (let i = 0; i < input.length; i++) {
@@ -546,8 +603,9 @@
             if (processedSheetSignatures.get(sheetKey) === signature) {
                 return;
             }
-            const transformed = transformCSS(text);
-            if (transformed !== text) {
+            const subset = window.__cssLayersPolyfillApplied && /@layer/i.test(text) ? "" : rangeMediaSubset(text);
+            const transformed = subset ? transformCSS(subset) : subset;
+            if (transformed !== subset) {
                 injectStyle(transformed);
             }
             processedSheetSignatures.set(sheetKey, signature);
@@ -570,9 +628,11 @@
                 return;
             }
             processedSheetSignatures.set(sheetKey, "src");
-            if (/@media\s+[^\{]*[<>]=?/.test(css)) {
-                const transformed = transformCSS(css);
-                if (transformed !== css) injectStyle(transformed);
+            // css-layers flattens layered sheets and applies the range transform itself
+            if (/@media\s+[^\{]*[<>]=?/.test(css) && !(window.__cssLayersPolyfillApplied && /@layer/i.test(css))) {
+                const subset = rangeMediaSubset(css);
+                const transformed = transformCSS(subset);
+                if (transformed !== subset) injectStyle(transformed);
             }
         } catch (e) {
             processedSheetSignatures.delete(sheetKey);
