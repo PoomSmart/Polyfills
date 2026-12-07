@@ -5,6 +5,9 @@
  *   Document end:              scripts-post (wrapped)
  * Critical is a separate WKUserScript so a SyntaxError in the huge rest bundle
  * cannot skip identifier bindings (iOS 8 does not bind window.X as a global name).
+ * iOS < 10 only runs the first WKUserScript, so those versions get one document-start
+ * script: critical, then the rest, with scripts-post deferred to DOMContentLoaded.
+ * Each wrapped file is in its own try/catch so a runtime throw cannot skip the rest.
  */
 
 #define CHECK_TARGET
@@ -199,7 +202,7 @@ static NSString *loadJSFromDirectory(NSString *directoryPath) {
             content = [js stringByAppendingString:content];
         }
         NSString *escapedName = jsEscapedString(fileName);
-        NSString *wrapped = [NSString stringWithFormat:@"(function(n){if(typeof window.__pfShouldRun==\"function\"&&!window.__pfShouldRun(n))return;\n%@\n})(%@);\n", content, escapedName];
+        NSString *wrapped = [NSString stringWithFormat:@"(function(n){if(typeof window.__pfShouldRun==\"function\"&&!window.__pfShouldRun(n))return;try{\n%@\n}catch(e){try{console.log(\"[Polyfills] \"+n+\": \"+(e&&e.message||e));}catch(e2){}}})(%@);\n", content, escapedName];
         [combinedScript appendString:wrapped];
     }
 
@@ -525,27 +528,47 @@ static void PFInstallBridge(WKUserContentController *controller) {
     }
 }
 
+// iOS 9 (and 8) execute only the first WKUserScript. Document-end content is
+// scheduled from that script so it still runs after the document is parsed.
+static NSString *scheduleAtDocumentReady(NSString *source) {
+    if (source.length == 0) return @"";
+    return [NSString stringWithFormat:@"(function(){var run=function(){\n%@\n};if(document.readyState==\"loading\")document.addEventListener(\"DOMContentLoaded\",run);else run();})();\n", source];
+}
+
+static void addUserScript(WKUserContentController *controller, NSString *source, WKUserScriptInjectionTime time) {
+    if (source.length == 0 || !controller) return;
+    [controller addUserScript:[[WKUserScript alloc] initWithSource:source
+                                                      injectionTime:time
+                                                   forMainFrameOnly:NO]];
+}
+
 static void loadAndInjectScriptsImmediately(WKUserContentController *controller) {
     ensureScriptsLoaded();
+    if (!controller) return;
 
-    if (cachedCriticalStartScripts.length > 0 && controller) {
-        [controller addUserScript:[[WKUserScript alloc] initWithSource:cachedCriticalStartScripts
-                                                          injectionTime:WKUserScriptInjectionTimeAtDocumentStart
-                                                       forMainFrameOnly:NO]];
-        HBLogDebug(@"Polyfills: Injected critical start scripts (%lu chars)", (unsigned long)cachedCriticalStartScripts.length);
+    if (!isIOSVersionOrNewer(10, 0)) {
+        NSMutableString *combined = [NSMutableString string];
+        if (cachedCriticalStartScripts.length > 0) {
+            [combined appendString:cachedCriticalStartScripts];
+        }
+        if (cachedCombinedStartScripts.length > 0) {
+            [combined appendString:cachedCombinedStartScripts];
+        }
+        if (cachedCombinedEndScripts.length > 0) {
+            [combined appendString:scheduleAtDocumentReady(cachedCombinedEndScripts)];
+        }
+        addUserScript(controller, combined, WKUserScriptInjectionTimeAtDocumentStart);
+        HBLogDebug(@"Polyfills: Injected single start script for iOS < 10 (%lu chars)", (unsigned long)combined.length);
+        return;
     }
-    if (cachedCombinedStartScripts.length > 0 && controller) {
-        [controller addUserScript:[[WKUserScript alloc] initWithSource:cachedCombinedStartScripts
-                                                          injectionTime:WKUserScriptInjectionTimeAtDocumentStart
-                                                       forMainFrameOnly:NO]];
-        HBLogDebug(@"Polyfills: Injected combined start scripts (%lu chars)", (unsigned long)cachedCombinedStartScripts.length);
-    }
-    if (cachedCombinedEndScripts.length > 0 && controller) {
-        [controller addUserScript:[[WKUserScript alloc] initWithSource:cachedCombinedEndScripts
-                                                          injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
-                                                       forMainFrameOnly:NO]];
-        HBLogDebug(@"Polyfills: Injected combined end scripts (%lu chars)", (unsigned long)cachedCombinedEndScripts.length);
-    }
+
+    addUserScript(controller, cachedCriticalStartScripts, WKUserScriptInjectionTimeAtDocumentStart);
+    addUserScript(controller, cachedCombinedStartScripts, WKUserScriptInjectionTimeAtDocumentStart);
+    addUserScript(controller, cachedCombinedEndScripts, WKUserScriptInjectionTimeAtDocumentEnd);
+    HBLogDebug(@"Polyfills: Injected critical %lu, start %lu, end %lu chars",
+               (unsigned long)cachedCriticalStartScripts.length,
+               (unsigned long)cachedCombinedStartScripts.length,
+               (unsigned long)cachedCombinedEndScripts.length);
 }
 
 static void installPolyfillsOnController(WKUserContentController *controller) {

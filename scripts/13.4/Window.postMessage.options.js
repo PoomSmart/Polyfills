@@ -25,10 +25,12 @@
             : nativePostMessage.call(target, message, targetOrigin);
     }
 
-    Object.defineProperty(global, 'postMessage', {
-        value: postMessage,
-        writable: true,
-        enumerable: true,
-        configurable: true
-    });
+    try {
+        Object.defineProperty(global, 'postMessage', {
+            value: postMessage,
+            writable: true,
+            enumerable: true,
+            configurable: true
+        });
+    } catch (e) {}
 })(window);

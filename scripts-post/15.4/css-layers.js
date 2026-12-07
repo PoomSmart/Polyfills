@@ -177,6 +177,9 @@
         if (!cssText || !/@layer/i.test(cssText)) return false;
         let cleaned = cleanCSS(cssText);
         if (!cleaned.trim()) return false;
+        if (window.__pfTransformMediaRange && /@media\s+[^\{]*[<>]=?/.test(cleaned)) {
+            cleaned = window.__pfTransformMediaRange(cleaned);
+        }
         if (
             window.__pfPatchMaskInCSS &&
             /(?:^|[;{])\s*(?:-webkit-)?mask(?:-(?:image|size|repeat|position|origin|clip|composite|mode))?\s*:/m.test(
@@ -287,6 +290,7 @@
             styleNode.tagName !== "STYLE" ||
             styleNode.hasAttribute("data-css-layers-polyfill") ||
             (styleNode.id && styleNode.id.indexOf("css-layers-src-") === 0) ||
+            (styleNode.id && styleNode.id.indexOf("media-range-") === 0) ||
             styleNode.id?.startsWith("skip-polyfill-") ||
             !styleNode.textContent.includes("@layer")
         ) {

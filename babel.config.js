@@ -19,13 +19,7 @@ module.exports = function (api) {
         presets: [
             [
                 '@babel/preset-env',
-                Object.assign(
-                    {
-                        // targets: .browserslistrc
-                        bugfixes: true,
-                    },
-                    isPrebuilt ? { exclude: helperHeavyExcludes } : {}
-                )
+                isPrebuilt ? { exclude: helperHeavyExcludes } : {}
             ]
         ]
     };

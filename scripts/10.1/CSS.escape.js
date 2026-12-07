@@ -1,7 +1,8 @@
 // https://github.com/mathiasbynens/CSS.escape
 ; (function (root, factory) {
+    if (!root) return;
     factory(root);
-}(typeof global != 'undefined' ? global : this, function (root) {
+}(typeof global != 'undefined' ? global : window, function (root) {
 
     if (root.CSS && root.CSS.escape) {
         return root.CSS.escape;

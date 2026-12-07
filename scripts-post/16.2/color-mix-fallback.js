@@ -657,6 +657,26 @@
             return null;
         }
     }
+    // Keep only declarations that use color-mix() so we don't clone whole stylesheets
+    function colorMixSubset(css) {
+        if (!window.__pfExtractCssRuleSubset) return css;
+        return window.__pfExtractCssRuleSubset(css, function (selector, block) {
+            const decls = [];
+            let depth = 0, last = 0, quote = null;
+            for (let i = 0; i < block.length; i++) {
+                const ch = block[i];
+                if (quote) { if (ch === "\\") i++; else if (ch === quote) quote = null; continue; }
+                if (ch === '"' || ch === "'") quote = ch;
+                else if (ch === "(") depth++;
+                else if (ch === ")") depth--;
+                else if (ch === ";" && depth === 0) { decls.push(block.slice(last, i)); last = i + 1; }
+            }
+            decls.push(block.slice(last));
+            const kept = decls.filter((d) => /color-mix\(/i.test(d));
+            return kept.length ? kept.join(";") : null;
+        });
+    }
+
     function injectStyle(css) {
         const style = document.createElement("style");
         style.setAttribute("data-color-mix-polyfill", "");
@@ -698,8 +718,9 @@
                     const abs = window.__pfAbsolutizeCssUrls
                         ? window.__pfAbsolutizeCssUrls(fetched, sheet.href)
                         : fetched;
-                    const out = replaceColorMixInText(abs);
-                    if (out && out !== abs) {
+                    const subset = colorMixSubset(abs);
+                    const out = replaceColorMixInText(subset);
+                    if (out && out !== subset) {
                         injectStyle(out);
                         return true;
                     }
@@ -708,8 +729,9 @@
         }
         const cssText = getStyleSheetText(sheet);
         if (cssText && /color-mix\(/i.test(cssText)) {
-            const out = replaceColorMixInText(cssText);
-            if (out !== cssText) {
+            const subset = colorMixSubset(cssText);
+            const out = replaceColorMixInText(subset);
+            if (out !== subset) {
                 injectStyle(out);
                 dbg(
                     "Injected fallback <style> for color-mix",

@@ -1,6 +1,8 @@
 (function () {
 // https://github.com/microsoft/reflect-metadata
 "use strict";
+// This copy is the metadata helper, not a Reflect builtin polyfill. Browsers have no `exports`.
+var exports = {};
 /*! *****************************************************************************
 Copyright (C) Microsoft. All rights reserved.
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use
