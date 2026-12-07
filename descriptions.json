@@ -27,6 +27,7 @@
   "ChildNode.before.after.replaceWith.js": "ChildNode before(), after(), and replaceWith().",
   "color-mix-fallback.js": "CSS color-mix() fallback.",
   "CompressionStream.js": "CompressionStream and DecompressionStream.",
+  "container-queries.js": "CSS @container (container queries) fallback.",
   "Crypto.randomUUID.js": "crypto.randomUUID().",
   "Crypto.subtle.js": "crypto.subtle.",
   "css-anchor.js": "CSS anchor positioning fallback.",
