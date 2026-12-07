@@ -575,7 +575,7 @@
                 else if (ch === ")") depth--;
                 j++;
             }
-            const seg = input.slice(i, j);
+            const seg = input.slice(idx, j);
             const parsed = parseColorMix(seg);
             if (parsed) {
                 out += parsed.rgb;
