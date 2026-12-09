@@ -209,6 +209,8 @@
         return 0;
     }
 
+    const instances = typeof WeakSet === "function" ? new WeakSet() : null;
+
     function Float16ArrayPolyfill(input, byteOffset, length) {
         if (!(this instanceof Float16ArrayPolyfill)) {
             throw new TypeError("Constructor Float16Array requires 'new'");
@@ -255,6 +257,9 @@
         defineInternal(this, "_byteOffset", offset);
         defineInternal(this, "_length", arrayLength);
         defineInternal(this, "_view", new DataView(buffer, offset, arrayLength * BYTES_PER_ELEMENT));
+        if (instances) {
+            instances.add(this);
+        }
 
         for (let index = 0; index < arrayLength; index++) {
             installIndex(this, index);
@@ -265,16 +270,32 @@
         }
     }
 
+    function isFloat16Array(value) {
+        if (typeof value !== "object" || value === null) return false;
+        if (!Object.prototype.hasOwnProperty.call(value, "_buffer")) return false;
+        return instances ? instances.has(value) : value instanceof Float16ArrayPolyfill;
+    }
+
+    function assertFloat16Array(value) {
+        if (!isFloat16Array(value)) {
+            throw new TypeError("Method called on incompatible receiver");
+        }
+    }
+
     defineGetter(Float16ArrayPolyfill.prototype, "buffer", function () {
+        assertFloat16Array(this);
         return this._buffer;
     });
     defineGetter(Float16ArrayPolyfill.prototype, "byteOffset", function () {
+        assertFloat16Array(this);
         return this._byteOffset;
     });
     defineGetter(Float16ArrayPolyfill.prototype, "byteLength", function () {
+        assertFloat16Array(this);
         return this._length * BYTES_PER_ELEMENT;
     });
     defineGetter(Float16ArrayPolyfill.prototype, "length", function () {
+        assertFloat16Array(this);
         return this._length;
     });
 
@@ -510,6 +531,7 @@
     });
 
     define(Float16ArrayPolyfill.prototype, "slice", function (start, end) {
+        assertFloat16Array(this);
         start = normalizeIndex(start, this.length);
         end = end === undefined ? this.length : normalizeIndex(end, this.length);
         const result = new Float16ArrayPolyfill(Math.max(end - start, 0));
@@ -585,7 +607,9 @@
             define(Float16ArrayPolyfill.prototype, Symbol.iterator, Float16ArrayPolyfill.prototype.values);
         }
         if (Symbol.toStringTag) {
-            define(Float16ArrayPolyfill.prototype, Symbol.toStringTag, "Float16Array");
+            defineGetter(Float16ArrayPolyfill.prototype, Symbol.toStringTag, function () {
+                return isFloat16Array(this) ? "Float16Array" : undefined;
+            });
         }
     }
 
